@@ -10,6 +10,18 @@ const MULTI_CHAR_OPERATORS: string[] = [
   "->>",
   ">>=",
   "<<=",
+  "<=>",
+  "<->",
+  "|&>",
+  "&<|",
+  "<<|",
+  "|>>",
+  "@-@",
+  "@@@",
+  "-|-",
+  "#-",
+  "&<",
+  "&>",
   "::",
   ":=",
   "=>",
@@ -36,7 +48,7 @@ const MULTI_CHAR_OPERATORS: string[] = [
 ].sort((a, b) => b.length - a.length);
 
 const WORD_START = /[\p{L}_]/u;
-const WORD_PART = /[\p{L}\p{N}_$]/u;
+const WORD_PART = /[\p{L}\p{N}\p{M}_$]/u;
 const DIGIT = /[0-9]/;
 const STRING_PREFIXES = new Set(["E", "e", "N", "n", "X", "x", "B", "b"]);
 const WHITESPACE = new Set([" ", "\t", "\r", "\n", "\f", "\v", "\uFEFF"]);

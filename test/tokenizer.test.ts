@@ -67,6 +67,12 @@ test("numbers: ints, floats, exponents, hex, binary", () => {
 
 test("multi-character operators win over single characters", () => {
   assert.deepEqual(values("a ->> b #> c || d <> e"), ["a", "->>", "b", "#>", "c", "||", "d", "<>", "e"]);
+  assert.deepEqual(values("a <-> b #- c <=> d"), ["a", "<->", "b", "#-", "c", "<=>", "d"]);
+});
+
+test("combining marks stay part of a word", () => {
+  const decomposed = "cafe\u0301";
+  assert.deepEqual(values(decomposed), [decomposed]);
 });
 
 test("CRLF counts lines correctly", () => {
