@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { unifiedDiff } from "./diff.ts";
@@ -24,6 +24,7 @@ Options:
   --list-style STYLE      auto | stacked | inline (default: auto)
   --check                 Exit 1 when the input is not already formatted
   --diff                  Print a unified diff instead of the formatted SQL
+  --write                 Rewrite the input file in place (needs a file, not stdin)
   -h, --help              Show this help
   -v, --version           Show the version
 
@@ -41,6 +42,7 @@ export interface CliIO {
 
 export interface CliDeps {
   readFile?: (path: string) => string;
+  writeFile?: (path: string, text: string) => void;
   version?: string;
 }
 
@@ -64,6 +66,7 @@ interface ParsedArgs {
   listStyle: ListStyle;
   check: boolean;
   diff: boolean;
+  write: boolean;
   help: boolean;
   version: boolean;
 }
@@ -77,6 +80,7 @@ function parseArgs(argv: string[]): ParsedArgs {
     listStyle: "auto",
     check: false,
     diff: false,
+    write: false,
     help: false,
     version: false,
   };
@@ -113,6 +117,9 @@ function parseArgs(argv: string[]): ParsedArgs {
           break;
         case "--diff":
           parsed.diff = true;
+          break;
+        case "--write":
+          parsed.write = true;
           break;
         case "--indent": {
           const value = takeValue();
@@ -165,6 +172,7 @@ function parseArgs(argv: string[]): ParsedArgs {
  */
 export async function runCli(argv: string[], io: CliIO, deps: CliDeps = {}): Promise<number> {
   const readFile = deps.readFile ?? ((path: string) => readFileSync(path, "utf8"));
+  const writeFile = deps.writeFile ?? ((path: string, text: string) => writeFileSync(path, text));
   try {
     const args = parseArgs(argv);
     if (args.help) {
@@ -174,6 +182,12 @@ export async function runCli(argv: string[], io: CliIO, deps: CliDeps = {}): Pro
     if (args.version) {
       io.writeOut(`sqlfmt ${deps.version ?? VERSION}\n`);
       return 0;
+    }
+    if (args.write) {
+      if (args.check || args.diff) throw new CliError("--write cannot be combined with --check or --diff", 2, true);
+      if (args.file === null || args.file === "-") {
+        throw new CliError("--write needs a file path; it cannot rewrite stdin", 2, true);
+      }
     }
 
     const label = args.file === null || args.file === "-" ? "<stdin>" : args.file;
@@ -202,6 +216,17 @@ export async function runCli(argv: string[], io: CliIO, deps: CliDeps = {}): Pro
     }
 
     const changed = formatted !== input;
+
+    if (args.write) {
+      if (changed && args.file !== null && args.file !== "-") {
+        try {
+          writeFile(args.file, formatted);
+        } catch (error) {
+          throw new CliError(`cannot write '${args.file}': ${(error as Error).message}`);
+        }
+      }
+      return 0;
+    }
 
     if (args.diff) {
       io.writeOut(unifiedDiff(input, formatted, label, label));

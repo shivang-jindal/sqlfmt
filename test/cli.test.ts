@@ -95,6 +95,37 @@ test("--check on formatted input exits 0", async () => {
   assert.equal(captured.err(), "");
 });
 
+test("--write rewrites a changed file and leaves a formatted one alone", async () => {
+  const writes: Array<{ path: string; text: string }> = [];
+  const captured = captureIO();
+  const code = await runCli(["query.sql", "--write"], captured.io, {
+    readFile: () => "select 1;",
+    writeFile: (path, text) => writes.push({ path, text }),
+  });
+  assert.equal(code, 0);
+  assert.equal(captured.out(), "");
+  assert.deepEqual(writes, [{ path: "query.sql", text: "SELECT 1;\n" }]);
+
+  const secondWrites: string[] = [];
+  const second = captureIO();
+  const secondCode = await runCli(["query.sql", "--write"], second.io, {
+    readFile: () => "SELECT 1;\n",
+    writeFile: (_path, text) => secondWrites.push(text),
+  });
+  assert.equal(secondCode, 0);
+  assert.deepEqual(secondWrites, []);
+});
+
+test("--write rejects stdin and other output modes", async () => {
+  const stdin = captureIO("select 1;");
+  assert.equal(await runCli(["--write"], stdin.io), 2);
+  assert.match(stdin.err(), /cannot rewrite stdin/);
+
+  const conflict = captureIO();
+  assert.equal(await runCli(["query.sql", "--write", "--check"], conflict.io), 2);
+  assert.match(conflict.err(), /cannot be combined/);
+});
+
 test("--diff prints a unified diff and exits 1 on changes", async () => {
   const captured = captureIO("select 1;");
   const code = await runCli(["--diff"], captured.io);

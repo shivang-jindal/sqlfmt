@@ -28,6 +28,7 @@ Options:
   --list-style STYLE      auto | stacked | inline (default: auto)
   --check                 Exit 1 when the input is not already formatted
   --diff                  Print a unified diff instead of the formatted SQL
+  --write                 Rewrite the input file in place (needs a file, not stdin)
   -h, --help              Show this help
   -v, --version           Show the version
 ```
@@ -73,6 +74,7 @@ CI mode:
 ```sh
 sqlfmt query.sql --check    # exit 1 if query.sql is not formatted
 sqlfmt query.sql --diff     # print a unified diff, exit 1 on changes
+sqlfmt query.sql --write    # format the file in place
 ```
 
 Exit codes: `0` success, `1` `--check`/`--diff` found changes, `2` usage or input error.
@@ -90,7 +92,7 @@ Exit codes: `0` success, `1` `--check`/`--diff` found changes, `2` usage or inpu
 - No semantic validation. Malformed SQL (unbalanced parentheses, stray text) is formatted, not rejected. Only unterminated strings, comments, dollar quotes and quoted identifiers are errors.
 - Bracket quoting is heuristic: `[x]` is a T-SQL identifier in identifier position and an array index directly after an atom (`arr[1]`).
 - Dialects share one tokenizer (Postgres, MySQL, SQLite, SQL Server surface syntax); nothing dialect-specific is validated.
-- It formats to stdout only, never edits files in place.
+- It formats to stdout unless `--write` is given; `--write` needs a real file, not stdin.
 - Output line endings are LF. Multi-line tokens (dollar-quoted bodies, block comments) are preserved byte for byte, including any CRLF inside them.
 - Keyword casing applies to a fixed keyword list; an unquoted column named like a keyword (`date`) is cased too. Use `--keyword-case keep` to opt out.
 
