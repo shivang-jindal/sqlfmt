@@ -1,0 +1,28 @@
+{
+  "name": "sqlfmt",
+  "version": "0.1.0",
+  "description": "Zero-dependency SQL formatter: hand-written tokenizer, clause-per-line layout, token-preserving output.",
+  "type": "module",
+  "bin": {
+    "sqlfmt": "src/cli.ts"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test",
+    "start": "node src/cli.ts"
+  },
+  "keywords": [
+    "sql",
+    "formatter",
+    "pretty-print",
+    "cli"
+  ],
+  "license": "MIT"
+}

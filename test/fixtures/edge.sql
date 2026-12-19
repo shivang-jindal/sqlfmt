@@ -1,0 +1,12 @@
+select (select 1), count(*), a.b.c from t where exists (select 1 from u where u.id = t.id) and x in (1, 2, 3);
+select case when a then b else c end as x from t;
+select row_number() over (partition by a order by b desc) as rn from t;
+insert into t (a) values (1) on conflict (a) do update set a = excluded.a;
+values (1, 2), (3, 4);
+select * from a, b, c where a.id = b.id;
+select 1;;
+select ((1 + 2) * 3) as math, -1 as neg, +2 as pos;
+select 'héllo', имя from таблица where note = '-- not a comment' /* and not this */;
+select E'escaped \' quote', "weird ""ident""", `back``tick` from t;
+update t set a = 1 where id in (select id from u union select id from v) returning *;
+select * from (select * from (select 1 as n) inner_q) outer_q;

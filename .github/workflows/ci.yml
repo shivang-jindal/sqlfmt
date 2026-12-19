@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: node 24
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Format its own fixtures (idempotence smoke test)
+        run: node src/cli.ts test/fixtures/messy.sql > /dev/null
+      - name: Test
+        run: node --test
