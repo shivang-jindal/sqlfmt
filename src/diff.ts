@@ -7,9 +7,14 @@ const HUNK_CONTEXT = 3;
 // LCS is O(n*m); above this many cells fall back to a plain removed/added block.
 const LCS_CELL_LIMIT = 4_000_000;
 
+// Marks a final line that has no trailing newline, so it cannot compare equal
+// to the same text with one. NUL is not valid in SQL text.
+const NO_NEWLINE = "\u0000";
+
 function splitLines(text: string): string[] {
   const lines = text.split("\n");
   if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+  if (lines.length > 0 && !text.endsWith("\n")) lines[lines.length - 1] += NO_NEWLINE;
   return lines;
 }
 
@@ -91,6 +96,12 @@ export function unifiedDiff(oldText: string, newText: string, oldName: string, n
   const ops = lcsOps(oldSlice, newSlice);
 
   const header = `@@ -${hunkRange(start, oldSlice.length)} +${hunkRange(start, newSlice.length)} @@`;
-  const body = ops.map((op) => `${op.type}${op.line}`);
+  const body: string[] = [];
+  for (const op of ops) {
+    const missingNewline = op.line.endsWith(NO_NEWLINE);
+    const line = missingNewline ? op.line.slice(0, -1) : op.line;
+    body.push(`${op.type}${line}`);
+    if (missingNewline) body.push("\\ No newline at end of file");
+  }
   return [`--- a/${oldName}`, `+++ b/${newName}`, header, ...body].join("\n") + "\n";
 }
