@@ -26,9 +26,11 @@ Options:
   --keyword-case MODE     upper | lower | keep (default: upper)
   --max-width N           Max line width before comma lists stack (default: 100)
   --list-style STYLE      auto | stacked | inline (default: auto)
+  --config PATH           Read settings from PATH instead of searching
   --check                 Exit 1 when the input is not already formatted
   --diff                  Print a unified diff instead of the formatted SQL
   --write                 Rewrite the input file in place (needs a file, not stdin)
+  --completions SHELL     Print a completion script: bash | zsh | fish | pwsh
   -h, --help              Show this help
   -v, --version           Show the version
 ```
@@ -79,6 +81,37 @@ sqlfmt query.sql --write    # format the file in place
 
 Exit codes: `0` success, `1` `--check`/`--diff` found changes, `2` usage or input error.
 
+## Config file
+
+Per-project settings live in `.sqlfmtrc.json`. It is searched from the input file's directory upward to the filesystem root (from the current directory when reading stdin), or read from an explicit `--config PATH`. Only these keys are allowed:
+
+```json
+{
+  "indent": 4,
+  "keywordCase": "upper",
+  "maxWidth": 100,
+  "listStyle": "auto"
+}
+```
+
+- `indent`: `2`, `4` or `"tab"`.
+- `keywordCase`: `"upper"`, `"lower"` or `"keep"`.
+- `maxWidth`: a positive integer.
+- `listStyle`: `"auto"`, `"stacked"` or `"inline"`.
+
+**Precedence, highest first: command-line flags, then the config file, then built-in defaults.** So `sqlfmt query.sql --indent 2` uses 2 even when the project config says 4. The nearest config wins; a malformed or unreadable config is an error (exit 2) rather than being silently skipped.
+
+## Shell completions
+
+```sh
+sqlfmt --completions bash > /etc/bash_completion.d/sqlfmt
+sqlfmt --completions zsh  > "${fpath[1]}/_sqlfmt"
+sqlfmt --completions fish > ~/.config/fish/completions/sqlfmt.fish
+sqlfmt --completions pwsh | Out-String | Invoke-Expression   # or append to $PROFILE
+```
+
+The scripts complete every option, the fixed value sets (`--indent`, `--keyword-case`, `--list-style`, `--completions`) and SQL file paths.
+
 ## Guarantees
 
 - **Token preserving.** Formatting only changes whitespace and keyword case. `tokenize(input)` and `tokenize(output)` yield the same tokens (same kinds, same values modulo keyword case).
@@ -99,13 +132,15 @@ Exit codes: `0` success, `1` `--check`/`--diff` found changes, `2` usage or inpu
 ## Layout
 
 ```
-src/cli.ts        argument parsing, IO, exit codes
-src/tokenizer.ts  hand-written SQL tokenizer
-src/tokens.ts     token types and SqlTokenizeError
-src/keywords.ts   keyword set used for casing
-src/formatter.ts  clause-per-line layout engine
-src/diff.ts       unified diff for --diff
-test/             node:test suites and SQL fixtures
+src/cli.ts         argument parsing, config resolution, IO, exit codes
+src/config.ts      .sqlfmtrc.json discovery, validation and precedence
+src/completions.ts bash/zsh/fish/pwsh completion scripts
+src/tokenizer.ts   hand-written SQL tokenizer
+src/tokens.ts      token types and SqlTokenizeError
+src/keywords.ts    keyword set used for casing
+src/formatter.ts   clause-per-line layout engine
+src/diff.ts        unified diff for --diff
+test/              node:test suites and SQL fixtures
 ```
 
 ## Development

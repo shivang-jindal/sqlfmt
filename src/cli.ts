@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { findConfig, loadConfigFile, type FormatConfig } from "./config.ts";
+import { completionScript, SHELLS, type Shell } from "./completions.ts";
 import { unifiedDiff } from "./diff.ts";
 import { format, type KeywordCase, type ListStyle } from "./formatter.ts";
 import { SqlTokenizeError } from "./tokens.ts";
@@ -22,11 +24,19 @@ Options:
   --keyword-case MODE     upper | lower | keep (default: upper)
   --max-width N           Max line width before comma lists stack (default: 100)
   --list-style STYLE      auto | stacked | inline (default: auto)
+  --config PATH           Read settings from PATH instead of searching
   --check                 Exit 1 when the input is not already formatted
   --diff                  Print a unified diff instead of the formatted SQL
   --write                 Rewrite the input file in place (needs a file, not stdin)
+  --completions SHELL     Print a completion script: bash | zsh | fish | pwsh
   -h, --help              Show this help
   -v, --version           Show the version
+
+Config:
+  .sqlfmtrc.json is read from the input file's directory upward (from the
+  current directory for stdin), or from --config PATH. Keys: indent (2, 4 or
+  "tab"), keywordCase, maxWidth, listStyle. Precedence, highest first:
+  command-line flags, config file, built-in defaults.
 
 Exit codes:
   0  success
@@ -44,6 +54,8 @@ export interface CliDeps {
   readFile?: (path: string) => string;
   writeFile?: (path: string, text: string) => void;
   version?: string;
+  /** Directory config search starts from for stdin; defaults to process.cwd(). */
+  cwd?: string;
 }
 
 class CliError extends Error {
@@ -60,10 +72,12 @@ class CliError extends Error {
 
 interface ParsedArgs {
   file: string | null;
-  indent: "2" | "4" | "tab";
-  keywordCase: KeywordCase;
-  maxWidth: number;
-  listStyle: ListStyle;
+  config: string | null;
+  completions: Shell | null;
+  indent: "2" | "4" | "tab" | null;
+  keywordCase: KeywordCase | null;
+  maxWidth: number | null;
+  listStyle: ListStyle | null;
   check: boolean;
   diff: boolean;
   write: boolean;
@@ -74,10 +88,12 @@ interface ParsedArgs {
 function parseArgs(argv: string[]): ParsedArgs {
   const parsed: ParsedArgs = {
     file: null,
-    indent: "2",
-    keywordCase: "upper",
-    maxWidth: 100,
-    listStyle: "auto",
+    config: null,
+    completions: null,
+    indent: null,
+    keywordCase: null,
+    maxWidth: null,
+    listStyle: null,
     check: false,
     diff: false,
     write: false,
@@ -154,6 +170,17 @@ function parseArgs(argv: string[]): ParsedArgs {
           parsed.listStyle = value;
           break;
         }
+        case "--config":
+          parsed.config = takeValue();
+          break;
+        case "--completions": {
+          const value = takeValue();
+          if (!(SHELLS as readonly string[]).includes(value)) {
+            throw new CliError(`--completions must be bash, zsh, fish or pwsh (got '${value}')`, 2, true);
+          }
+          parsed.completions = value as Shell;
+          break;
+        }
         default:
           throw new CliError(`unknown option '${arg}'`, 2, true);
       }
@@ -183,6 +210,10 @@ export async function runCli(argv: string[], io: CliIO, deps: CliDeps = {}): Pro
       io.writeOut(`sqlfmt ${deps.version ?? VERSION}\n`);
       return 0;
     }
+    if (args.completions !== null) {
+      io.writeOut(completionScript(args.completions));
+      return 0;
+    }
     if (args.write) {
       if (args.check || args.diff) throw new CliError("--write cannot be combined with --check or --diff", 2, true);
       if (args.file === null || args.file === "-") {
@@ -204,11 +235,23 @@ export async function runCli(argv: string[], io: CliIO, deps: CliDeps = {}): Pro
 
     let formatted: string;
     try {
+      const startDir =
+        args.file !== null && args.file !== "-"
+          ? dirname(resolve(args.file))
+          : resolve(deps.cwd ?? process.cwd());
+      let config: FormatConfig = {};
+      try {
+        const loaded = args.config !== null ? loadConfigFile(resolve(args.config), readFile) : findConfig(startDir, readFile);
+        config = loaded?.config ?? {};
+      } catch (error) {
+        throw new CliError((error as Error).message, 2, true);
+      }
+      const indent = args.indent ?? config.indent ?? "2";
       formatted = format(input, {
-        indent: args.indent === "tab" ? "\t" : " ".repeat(Number(args.indent)),
-        keywordCase: args.keywordCase,
-        maxWidth: args.maxWidth,
-        listStyle: args.listStyle,
+        indent: indent === "tab" ? "\t" : " ".repeat(Number(indent)),
+        keywordCase: args.keywordCase ?? config.keywordCase ?? "upper",
+        maxWidth: args.maxWidth ?? config.maxWidth ?? 100,
+        listStyle: args.listStyle ?? config.listStyle ?? "auto",
       });
     } catch (error) {
       if (error instanceof SqlTokenizeError) throw new CliError(`cannot format ${label}: ${error.message}`);
